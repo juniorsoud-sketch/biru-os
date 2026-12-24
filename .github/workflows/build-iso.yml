@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - 'Biru_OS_Alpha_Rev6_Source.tar.gz'
-      - '.github/workflows/build-iso.yml'
 
 permissions:
   contents: read
