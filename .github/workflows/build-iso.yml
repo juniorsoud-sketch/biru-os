@@ -1,10 +1,10 @@
-name: Build Biru OS ISO
+name: Build Biru OS Live ISO
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'Biru_OS_Alpha_Rev5_Source.tar.gz'
+      - 'Biru_OS_Alpha_Rev6_Source.tar.gz'
       - '.github/workflows/build-iso.yml'
 
 permissions:
@@ -12,39 +12,67 @@ permissions:
 
 jobs:
   build:
+    name: Debian 13 Live ISO (BIOS + UEFI)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source archive
+        uses: actions/checkout@v4
+
       - name: Recover runner disk space
+        shell: bash
         run: |
+          set -euxo pipefail
           sudo rm -rf /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL || true
           df -h /
+
       - name: Extract project
+        shell: bash
         run: |
           set -euxo pipefail
-          test -s Biru_OS_Alpha_Rev5_Source.tar.gz
-          tar -xzf Biru_OS_Alpha_Rev5_Source.tar.gz
+          test -s Biru_OS_Alpha_Rev6_Source.tar.gz
+          tar -xzf Biru_OS_Alpha_Rev6_Source.tar.gz
           test -s Biru_OS_Alpha/build.sh
-      - name: Build in Debian 13
+          test -s Biru_OS_Alpha/config/includes.chroot/etc/skel/Desktop/Instalar-Biru-OS.desktop
+
+      - name: Build in Debian 13 Trixie
+        shell: bash
         run: |
           set -euxo pipefail
-          docker run --rm --privileged -v "$GITHUB_WORKSPACE/Biru_OS_Alpha:/workspace" -w /workspace debian:trixie-slim bash -euxo pipefail -c '
-            export DEBIAN_FRONTEND=noninteractive
-            apt-get update
-            apt-get install -y --no-install-recommends live-build debootstrap xorriso squashfs-tools dosfstools mtools grub-pc-bin grub-efi-amd64-bin python3-yaml python3-pil desktop-file-utils ca-certificates
-            ./validate-project.sh
-            ./build.sh
-            test -s Biru-OS-0.1-amd64.iso
-            xorriso -indev Biru-OS-0.1-amd64.iso -report_el_torito plain
-            sha256sum -c Biru-OS-0.1-amd64.iso.sha256
-            mkdir -p out
-            cp Biru-OS-0.1-amd64.iso Biru-OS-0.1-amd64.iso.sha256 build.log out/
-          '
-      - uses: actions/upload-artifact@v4
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE/Biru_OS_Alpha:/workspace" \
+            -w /workspace \
+            debian:trixie-slim \
+            bash -euxo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              export BIRU_MIN_FREE_KB=8000000
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                live-build debootstrap xorriso squashfs-tools dosfstools mtools \
+                grub-pc-bin grub-efi-amd64-bin python3-yaml python3-pil \
+                desktop-file-utils ca-certificates
+              ./validate-project.sh
+              ./build.sh
+              ISO="Biru-OS-0.1-amd64.iso"
+              test -s "$ISO"
+              test -s "$ISO.sha256"
+              xorriso -indev "$ISO" -report_el_torito plain
+              sha256sum -c "$ISO.sha256"
+              mkdir -p out
+              cp "$ISO" "$ISO.sha256" build.log out/
+              printf "ISO_BYTES=%s\\n" "$(stat -c %s "$ISO")" | tee out/BUILD-METADATA.txt
+              printf "ISO_SHA256=%s\\n" "$(cut -d " " -f1 "$ISO.sha256")" | tee -a out/BUILD-METADATA.txt
+            '
+
+      - name: Upload Live ISO and build evidence
+        uses: actions/upload-artifact@v4
         with:
-          name: Biru-OS-0.1-amd64-ISO
-          path: Biru_OS_Alpha/out/*
+          name: Biru-OS-0.1-Live-ISO-amd64
+          path: |
+            Biru_OS_Alpha/out/Biru-OS-0.1-amd64.iso
+            Biru_OS_Alpha/out/Biru-OS-0.1-amd64.iso.sha256
+            Biru_OS_Alpha/out/build.log
+            Biru_OS_Alpha/out/BUILD-METADATA.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
