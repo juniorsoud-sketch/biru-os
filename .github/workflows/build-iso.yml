@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - '.biru-source/**'
+      - 'Biru_OS_Alpha_Rev6_Source.tar.gz'
+      - '.github/workflows/build-iso.yml'
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
-      - name: Checkout source chunks
+      - name: Checkout source archive
         uses: actions/checkout@v4
 
       - name: Recover runner disk space
@@ -25,12 +26,11 @@ jobs:
           sudo rm -rf /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/share/powershell /opt/hostedtoolcache/CodeQL || true
           df -h /
 
-      - name: Reassemble and verify source archive
+      - name: Verify and extract source archive
         shell: bash
         run: |
           set -euxo pipefail
-          test -d .biru-source
-          cat .biru-source/part-*.b64 | base64 --decode > Biru_OS_Alpha_Rev6_Source.tar.gz
+          test -s Biru_OS_Alpha_Rev6_Source.tar.gz
           echo "8c9c827d450f9c739d1623de7d16b05442564b615147b11d25b6926b39b88735  Biru_OS_Alpha_Rev6_Source.tar.gz" | sha256sum -c -
           tar -tzf Biru_OS_Alpha_Rev6_Source.tar.gz | grep -q '^Biru_OS_Alpha/build.sh$'
           tar -xzf Biru_OS_Alpha_Rev6_Source.tar.gz
@@ -47,7 +47,6 @@ jobs:
             debian:trixie-slim \
             bash -euxo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              export BIRU_MIN_FREE_KB=8000000
               apt-get update
               apt-get install -y --no-install-recommends \
                 live-build debootstrap xorriso squashfs-tools dosfstools mtools \
